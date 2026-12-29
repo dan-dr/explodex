@@ -13,7 +13,7 @@ permissions:
 jobs:
   ci:
     name: Continuous Integration
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -36,15 +36,9 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Build public packages
-        run: bun run build:npm
-
-      - name: Typecheck packages and plugin workspaces
-        run: |
-          bun run checkTs
-          bun run --cwd packages/plugin-registry typecheck
-
-      - name: Run validation
+      # scripts/validate.sh builds both packages, checks the packages and
+      # plugin workspaces, and runs all tests in that order.
+      - name: Build, typecheck and test
         run: bun run validate
 
       - name: Dry-run npm pack
