@@ -222,3 +222,10 @@ From this checkout, `bun run dev:prove`, `bun run dev:ensure`, `bun run dev:stat
 Use only the exact target and observations returned by the foreground public
 development operation. Do not substitute direct CDP evaluation or repository
 debug scripts for a missing public result.
+
+## Testing CLI publication
+
+The CLI publication test compiles once, then copies the complete output into
+a temporary package for every injected fault. It exercises the real build
+script's lock, publication and recovery logic with a different generation
+marker on each attempt. Compiler errors still fail the initial build.
