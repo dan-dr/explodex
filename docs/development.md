@@ -35,7 +35,10 @@ bun run validate
 `build:npm` generates the publishable SDK and CLI `dist/` trees. Each package
 uses staged generation and atomic replacement so a failed build preserves the
 prior committed output. `validate` rebuilds package output, checks scripts and
-manifests, and runs the repository test suite.
+manifests, and runs the repository test suite. CI calls `bun run validate` once.
+It builds the packages before both type checks and the tests. Use the individual
+commands above for focused local checks. The npm pack dry run and clean diff
+check still run separately in CI.
 
 The plugin-builder skill carries generated SDK documentation and type snapshots.
 Refresh them with `bun scripts/sync-plugin-skill.ts`; validation rejects drift.
