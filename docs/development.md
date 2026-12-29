@@ -45,6 +45,8 @@ Refresh them with `bun scripts/sync-plugin-skill.ts`; validation rejects drift.
 The CLI package tests run real `npm pack` with prepack enabled for the SDK
 and CLI once per test process. The frozen acorn and esbuild dependency archives
 also stay in memory. Each consumer gets a separate tarball, listing and install.
+The Darwin lock tests use the same CLI package bytes and still compile their
+external worker and run the complete protocol on Node 22 and 24.
 Run a fresh `bun test packages/cli/test/package` after changing package inputs
 or dependencies. Tests that modify package sources must use a separate root.
 
