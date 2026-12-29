@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { access, readFile, readdir } from "node:fs/promises";
+import { access, cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { CLI_PACKAGE_ROOT, buildPackage } from "./helpers.ts";
 
@@ -10,54 +11,87 @@ const BUILD_HOOKS = [
   "after-backup-removed",
 ] as const;
 
+// Exercise the real staging, locking, rollback and signal handling on each
+// run. Only compilation is invariant across these publication failures.
+async function prepareFixture(root: string, cli: string): Promise<void> {
+  await buildPackage(CLI_PACKAGE_ROOT);
+  const bin = join(root, "node_modules", ".bin");
+  await mkdir(bin, { recursive: true });
+  await cp(join(CLI_PACKAGE_ROOT, "scripts"), join(cli, "scripts"), { recursive: true });
+  await cp(join(CLI_PACKAGE_ROOT, "src", "runtime", "bin"), join(cli, "src", "runtime", "bin"), {
+    recursive: true,
+  });
+  await cp(join(CLI_PACKAGE_ROOT, "dist"), join(root, "compiled"), { recursive: true });
+  // The build resolves tsc relative to its own checkout. Keep this shim
+  // confined to the fixture and copy fresh files for every transaction.
+  const copier = [
+    "#!/usr/bin/env bun",
+    'import { cpSync } from "node:fs";',
+    'cpSync("../../compiled", "dist-build", { recursive: true });',
+    "",
+  ].join("\n");
+  await writeFile(join(bin, "tsc"), copier, {
+    mode: 0o755,
+  });
+}
+
 describe("CLI dist publication", () => {
   test("every injected publication failure or interruption keeps one complete canonical dist", async () => {
+    const root = await mkdtemp(join(tmpdir(), "explodex-publication-"));
+    const cli = join(root, "packages", "cli");
     try {
-      await runBuild({ generation: "old" });
-      expect(await generation()).toBe("old");
+      await prepareFixture(root, cli);
+      await runBuild(cli, { generation: "old" });
+      expect(await generation(cli)).toBe("old");
+      const original = await distInventory(cli);
+      let current: "old" | "new" = "old";
 
       for (const hook of BUILD_HOOKS) {
         for (const mode of ["failure", "SIGINT", "SIGTERM"] as const) {
-          const before = await distInventory();
-          const result = await runBuild({
-            generation: "new",
+          const next: "old" | "new" = current === "old" ? "new" : "old";
+          const result = await runBuild(cli, {
+            generation: next,
             hook,
             mode,
             allowFailure: true,
           });
           expect(result.exitCode).not.toBe(0);
+          expect(result.stderr).toContain(mode === "failure"
+            ? `Injected CLI dist publication failure at ${hook}`
+            : `CLI dist publication interrupted by ${mode}`);
 
-          const currentGeneration = await generation();
-          expect(["old", "new"]).toContain(currentGeneration);
-          await assertCompleteDist();
-
-          if (hook === "after-staging-ready" || hook === "after-prior-moved") {
-            expect(currentGeneration).toBe("old");
-            expect(await distInventory()).toEqual(before);
-          } else {
-            expect(currentGeneration).toBe("new");
-            await runBuild({ generation: "old" });
+          if (hook === "after-new-published" || hook === "after-backup-removed") {
+            current = next;
           }
+          expect(await generation(cli)).toBe(current);
+          await assertCompleteDist(cli);
+          // Check every emitted byte after commit as well as after rollback.
+          expect(await distInventory(cli)).toEqual(original.map((entry) =>
+            entry.path === "build-generation.txt"
+              ? { ...entry, bytes: Buffer.from(current + "\n").toString("base64") }
+              : entry
+          ));
         }
       }
 
-      await runBuild({ generation: "new" });
-      expect(await generation()).toBe("new");
-      await assertCompleteDist();
+      const final = current === "old" ? "new" : "old";
+      await runBuild(cli, { generation: final });
+      expect(await generation(cli)).toBe(final);
+      await assertCompleteDist(cli);
     } finally {
-      await buildPackage(CLI_PACKAGE_ROOT);
+      await rm(root, { recursive: true, force: true });
     }
   }, 180_000);
 });
 
-async function runBuild(options: {
+async function runBuild(cli: string, options: {
   generation: "old" | "new";
   hook?: typeof BUILD_HOOKS[number];
   mode?: "failure" | "SIGINT" | "SIGTERM";
   allowFailure?: boolean;
 }): Promise<{ exitCode: number; stderr: string }> {
   const proc = Bun.spawn(["bash", "./scripts/run-build.sh"], {
-    cwd: CLI_PACKAGE_ROOT,
+    cwd: cli,
     stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",
@@ -80,28 +114,28 @@ async function runBuild(options: {
   return { exitCode, stderr };
 }
 
-async function generation(): Promise<string> {
+async function generation(cli: string): Promise<string> {
   return (await readFile(
-    join(CLI_PACKAGE_ROOT, "dist", "build-generation.txt"),
+    join(cli, "dist", "build-generation.txt"),
     "utf8",
   )).trim();
 }
 
-async function assertCompleteDist(): Promise<void> {
-  await access(join(CLI_PACKAGE_ROOT, "dist", "bin", "explodex.js"));
+async function assertCompleteDist(cli: string): Promise<void> {
+  await access(join(cli, "dist", "bin", "explodex.js"));
   await access(join(
-    CLI_PACKAGE_ROOT,
+    cli,
     "dist",
     "runtime",
     "bin",
     "explodex-runtime-helper",
   ));
-  await access(join(CLI_PACKAGE_ROOT, "dist", "cli", "index.js"));
-  await access(join(CLI_PACKAGE_ROOT, "dist", "cli", "index.d.ts"));
+  await access(join(cli, "dist", "cli", "index.js"));
+  await access(join(cli, "dist", "cli", "index.d.ts"));
 }
 
-async function distInventory(): Promise<Array<{ path: string; bytes: string }>> {
-  const root = join(CLI_PACKAGE_ROOT, "dist");
+async function distInventory(cli: string): Promise<Array<{ path: string; bytes: string }>> {
+  const root = join(cli, "dist");
   const files: string[] = [];
   async function walk(directory: string): Promise<void> {
     const entries = await readdir(directory, { withFileTypes: true });
