@@ -255,7 +255,7 @@ describe("VAL-PLUG-004 and VAL-PLUG-016 plugin capability lifecycle", () => {
     const applied = await harness.apply("native-rpc", {
       async setup(api) {
         expect(
-          await api.bridge.rpc("get-global-state", {
+          await api.bridge.rpc<{ value: string }>("get-global-state", {
             params: { key: "fixture" },
           }),
         ).toEqual({ value: "persisted" });
@@ -274,7 +274,7 @@ describe("VAL-PLUG-004 and VAL-PLUG-016 plugin capability lifecycle", () => {
 
   test("Statsig overrides are generation-safe and restore surviving owners", async () => {
     const client = {
-      checkGate() {
+      checkGate(_gate: string) {
         return true;
       },
       getFeatureGate(gate: string) {
@@ -333,7 +333,7 @@ describe("VAL-PLUG-004 and VAL-PLUG-016 plugin capability lifecycle", () => {
 
   test("Statsig cleanup releases custom logical owner labels", async () => {
     const client = {
-      checkGate() {
+      checkGate(_gate: string) {
         return false;
       },
       getFeatureGate(gate: string) {

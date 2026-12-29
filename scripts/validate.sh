@@ -31,7 +31,7 @@ done
 
 bun run docs:list >/dev/null
 bun run build:npm
-bun run checkTs
+bun run checkTs --force
 bun run --cwd packages/plugin-registry typecheck
 bun test
 
