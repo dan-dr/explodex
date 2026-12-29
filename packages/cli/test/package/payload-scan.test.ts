@@ -5,18 +5,15 @@ import {
   PAYLOAD_SENTINELS,
   SDK_PACKAGE_ROOT,
   CLI_PACKAGE_ROOT,
-  buildPackage,
   packActual,
   listTarballPaths,
 } from "./helpers.ts";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 describe("SDK/CLI package payload boundaries", () => {
   test("actual tarballs contain no first-party plugin payloads", async () => {
-    await buildPackage(SDK_PACKAGE_ROOT);
-    await buildPackage(CLI_PACKAGE_ROOT);
     const scratch = await mkdtemp(join(tmpdir(), "explodex-payload-scan-"));
     try {
       const sdk = await packActual(SDK_PACKAGE_ROOT, join(scratch, "sdk"));
@@ -65,6 +62,24 @@ describe("SDK/CLI package payload boundaries", () => {
       expect(sdkPaths.some((path) => path.includes("/host/"))).toBe(false);
     } finally {
       await rm(scratch, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  test("packed fixtures isolate files and metadata across consumers", async () => {
+    const root = await mkdtemp(join(tmpdir(), "explodex-isolation-"));
+    try {
+      const first = await packActual(SDK_PACKAGE_ROOT, join(root, "first"));
+      const expected = await readFile(first.tarballPath);
+      const count = first.listing.files.length;
+      expect(count).toBeGreaterThan(0);
+      first.listing.files.length = 0;
+      await writeFile(first.tarballPath, "modified by a consumer");
+      await rm(join(root, "first"), { recursive: true });
+      const next = await packActual(SDK_PACKAGE_ROOT, join(root, "second"));
+      expect(next.listing.files).toHaveLength(count);
+      expect(await readFile(next.tarballPath)).toEqual(expected);
+    } finally {
+      await rm(root, { recursive: true, force: true });
     }
   }, 120_000);
 

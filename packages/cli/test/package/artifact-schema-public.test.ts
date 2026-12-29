@@ -7,7 +7,6 @@ import {
   REPO_ROOT,
   SDK_PACKAGE_ROOT,
   SYSTEM_PATH,
-  buildPackage,
   installSdkAndCli,
   miseNodeBinary,
   packActual,
@@ -22,8 +21,6 @@ describe("packed public artifact-schema contract", () => {
     expect(PUBLIC_LIMITS).toBe(INTERNAL_LIMITS);
     expect(Object.isFrozen(PUBLIC_LIMITS)).toBe(true);
 
-    await buildPackage(SDK_PACKAGE_ROOT);
-    await buildPackage(CLI_PACKAGE_ROOT);
     const scratch = await mkdtemp(join(tmpdir(), "explodex-artifact-schema-public-"));
 
     try {

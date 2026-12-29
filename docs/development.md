@@ -40,6 +40,14 @@ manifests, and runs the repository test suite.
 The plugin-builder skill carries generated SDK documentation and type snapshots.
 Refresh them with `bun scripts/sync-plugin-skill.ts`; validation rejects drift.
 
+### Packed CLI tests
+
+The CLI package tests run real `npm pack` with prepack enabled for the SDK
+and CLI once per test process. The frozen acorn and esbuild dependency archives
+also stay in memory. Each consumer gets a separate tarball, listing and install.
+Run a fresh `bun test packages/cli/test/package` after changing package inputs
+or dependencies. Tests that modify package sources must use a separate root.
+
 ## Isolated renderer diagnostics
 
 Start or reuse the owned development instance, then run diagnostics against its

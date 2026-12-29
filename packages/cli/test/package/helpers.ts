@@ -57,28 +57,57 @@ export async function buildPackage(packageRoot: string): Promise<void> {
   }
 }
 
+type PackageFixture = { listing: PackListing; bytes: Buffer };
+
+// Each CLI contract consumes the same two immutable inputs. Keep the actual
+// npm prepack result in this test process only. Consumers still get their own
+// files, mutable listing and clean install, even when the first test is gone.
+const fixtures = new Map<string, Promise<PackageFixture>>();
+
 export async function packActual(
   packageRoot: string,
   destinationDir: string,
 ): Promise<{ tarballPath: string; listing: PackListing }> {
   await mkdir(destinationDir, { recursive: true });
-  const proc = Bun.spawn(["npm", "pack", "--json", "--pack-destination", destinationDir], {
+  const shared = packageRoot === SDK_PACKAGE_ROOT || packageRoot === CLI_PACKAGE_ROOT;
+  let fixture = shared ? fixtures.get(packageRoot) : undefined;
+  if (!fixture) {
+    fixture = createFixture(packageRoot, destinationDir);
+    if (shared) {
+      fixtures.set(packageRoot, fixture);
+      fixture.catch(() => fixtures.delete(packageRoot));
+    }
+  }
+  const { listing, bytes } = await fixture;
+  const tarballPath = join(destinationDir, listing.filename);
+  await writeFile(tarballPath, bytes);
+  return { tarballPath, listing: structuredClone(listing) };
+}
+
+async function createFixture(packageRoot: string, destinationDir: string): Promise<PackageFixture> {
+  // Both manifests build via prepack. Enforce that hook even with a global
+  // ignore-scripts setting, since an old dist would invalidate these tests.
+  const lifecycle = packageRoot === SDK_PACKAGE_ROOT || packageRoot === CLI_PACKAGE_ROOT
+    ? ["--ignore-scripts=false"] : [];
+  const proc = Bun.spawn(["npm", "pack", ...lifecycle, "--json", "--pack-destination", destinationDir], {
     cwd: packageRoot,
     stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",
     env: { ...process.env, NPM_CONFIG_CACHE: join(destinationDir, ".npm-cache") },
   });
-  const exitCode = await proc.exited;
-  const stdout = await new Response(proc.stdout).text();
-  const stderr = await new Response(proc.stderr).text();
+  const [exitCode, stdout, stderr] = await Promise.all([
+    proc.exited,
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+  ]);
   if (exitCode !== 0) {
     throw new Error(`npm pack failed in ${packageRoot}: ${stderr || stdout}`);
   }
   const parsed = JSON.parse(stdout) as PackListing[];
   const listing = parsed[0];
   if (listing === undefined) throw new Error("npm pack returned no listing");
-  return { tarballPath: join(destinationDir, listing.filename), listing };
+  return { bytes: await readFile(join(destinationDir, listing.filename)), listing };
 }
 
 export async function listTarballPaths(tarballPath: string): Promise<string[]> {
@@ -256,6 +285,10 @@ export async function installSdkAndCli(options: {
   };
 }
 
+// The same frozen install supplies all three dependency tarballs. Cache the
+// bytes only, since cleanup removes each consumer's entire temp directory.
+const dependencyBytes = new Map<string, Buffer>();
+
 export async function packRuntimeDependencyClosure(
   destinationDir: string,
 ): Promise<Record<string, string>> {
@@ -280,12 +313,18 @@ export async function packRuntimeDependencyClosure(
       name.replaceAll("/", "__").replaceAll("@", ""),
     );
     await mkdir(destination, { recursive: true });
-    const stage = await mkdtemp(join(destination, "stage-"));
-    const packageStage = join(stage, "package");
     const tarballPath = join(
       destination,
       `${name.replaceAll("/", "-").replaceAll("@", "")}.tgz`,
     );
+    const bytes = dependencyBytes.get(packageRoot);
+    if (bytes) {
+      await writeFile(tarballPath, bytes);
+      packed[name] = tarballPath;
+      continue;
+    }
+    const stage = await mkdtemp(join(destination, "stage-"));
+    const packageStage = join(stage, "package");
     try {
       await cp(packageRoot, packageStage, {
         recursive: true,
@@ -306,6 +345,7 @@ export async function packRuntimeDependencyClosure(
           `tar failed for ${name}: ${await new Response(proc.stderr).text()}`,
         );
       }
+      dependencyBytes.set(packageRoot, await readFile(tarballPath));
       packed[name] = tarballPath;
     } finally {
       await rm(stage, { recursive: true, force: true });

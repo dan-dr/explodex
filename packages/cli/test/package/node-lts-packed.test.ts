@@ -9,7 +9,6 @@ import {
   REPO_ROOT,
   SDK_PACKAGE_ROOT,
   SYSTEM_PATH,
-  buildPackage,
   installSdkAndCli,
   miseNodeBinary,
   packRuntimeDependencyClosure,
@@ -18,8 +17,6 @@ import {
 
 describe("packed CLI under Node 22 and Node 24", () => {
   test("identical artifact yields equivalent help and JSON outcomes without Bun", async () => {
-    await buildPackage(SDK_PACKAGE_ROOT);
-    await buildPackage(CLI_PACKAGE_ROOT);
     const scratch = await mkdtemp(join(tmpdir(), "explodex-node-lts-cli-"));
     try {
       const sdk = await packActual(SDK_PACKAGE_ROOT, join(scratch, "pack-sdk"));

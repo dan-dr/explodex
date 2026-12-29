@@ -7,7 +7,6 @@ import {
   REPO_ROOT,
   SDK_PACKAGE_ROOT,
   SYSTEM_PATH,
-  buildPackage,
   installSdkAndCli,
   miseNodeBinary,
   packActual,
@@ -49,8 +48,6 @@ function resultOf(value: Record<string, unknown>): Record<string, unknown> {
 
 describe("VAL-SDK-044/045 packed external artifact flow", () => {
   test("Node 22 and 24 create, validate, build, artifact-validate, package, and install through public envelopes", async () => {
-    await buildPackage(SDK_PACKAGE_ROOT);
-    await buildPackage(CLI_PACKAGE_ROOT);
     const scratch = await mkdtemp(join(tmpdir(), "explodex-node-lts-artifact-flow-"));
     try {
       const sdk = await packActual(SDK_PACKAGE_ROOT, join(scratch, "pack-sdk"));
