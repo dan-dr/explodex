@@ -6,7 +6,6 @@ import {
   CLI_PACKAGE_ROOT,
   SDK_PACKAGE_ROOT,
   SYSTEM_PATH,
-  buildPackage,
   installSdkAndCli,
   miseNodeBinary,
   packActual,
@@ -87,8 +86,6 @@ export default definePlugin({
 
 describe("VAL-SDK-016 packed plugin build under Node 22 and 24", () => {
   test("identical packed CLI builds classic IIFE without Bun", async () => {
-    await buildPackage(SDK_PACKAGE_ROOT);
-    await buildPackage(CLI_PACKAGE_ROOT);
     const scratch = await mkdtemp(join(tmpdir(), "explodex-node-lts-build-"));
     try {
       const sdk = await packActual(SDK_PACKAGE_ROOT, join(scratch, "pack-sdk"));

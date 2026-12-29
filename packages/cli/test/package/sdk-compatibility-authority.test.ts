@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, test } from "bun:test";
 import {
-  buildPackage,
   CLI_PACKAGE_ROOT,
   installSdkAndCli,
   packActual,
@@ -45,8 +44,6 @@ const SHARED_RANGE_FIXTURES: Array<{
 
 describe("VAL-SDK-008 CLI uses the packed SDK compatibility authority", () => {
   test("CLI re-export resolves to the same packed helper identity and shared fixture outcomes", async () => {
-    await buildPackage(SDK_PACKAGE_ROOT);
-    await buildPackage(CLI_PACKAGE_ROOT);
 
     await withTempDir("explodex-cli-sdk-compat-", async (dir) => {
       const sdkPack = await packActual(SDK_PACKAGE_ROOT, dir);

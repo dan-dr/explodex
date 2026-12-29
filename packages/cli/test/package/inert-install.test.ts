@@ -7,7 +7,6 @@ import {
   CLI_PACKAGE_ROOT,
   SDK_PACKAGE_ROOT,
   SYSTEM_PATH,
-  buildPackage,
   installSdkAndCli,
   miseNodeBinary,
   packRuntimeDependencyClosure,
@@ -16,8 +15,6 @@ import {
 
 describe("inert package installation", () => {
   test("scripts-disabled install creates no Explodex state or host side effects", async () => {
-    await buildPackage(SDK_PACKAGE_ROOT);
-    await buildPackage(CLI_PACKAGE_ROOT);
     const scratch = await mkdtemp(join(tmpdir(), "explodex-inert-"));
     try {
       const sdk = await packActual(SDK_PACKAGE_ROOT, join(scratch, "pack-sdk"));

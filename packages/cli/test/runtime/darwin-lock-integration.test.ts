@@ -20,9 +20,9 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { CLI_PACKAGE_ROOT, packActual } from "../package/helpers.js";
 
 const REPOSITORY_ROOT = resolve(import.meta.dir, "../../../..");
-const CLI_PACKAGE_ROOT = join(REPOSITORY_ROOT, "packages", "cli");
 const WORKER_SOURCE = join(import.meta.dir, "packed-darwin-lock-worker.ts");
 const WORKER_OUTPUT_RELATIVE = "packed-darwin-lock-worker.js";
 const TSC = join(REPOSITORY_ROOT, "node_modules", ".bin", "tsc");
@@ -299,29 +299,17 @@ async function helperInventory(fixtureRoot: string): Promise<string[]> {
 async function buildExternalFixture(root: string): Promise<void> {
   const externalRoot = join(root, "external");
   const packageRoot = join(externalRoot, "node_modules", "explodex");
-  const packageCache = join(root, "npm-cache-pack");
-  const packRoot = join(root, "pack");
   await Promise.all([
     mkdir(externalRoot, { recursive: true }),
     mkdir(packageRoot, { recursive: true }),
-    mkdir(packageCache, { recursive: true }),
-    mkdir(packRoot, { recursive: true }),
     mkdir(join(root, "isolated-home"), { recursive: true }),
     mkdir(join(root, "tmp"), { recursive: true }),
   ]);
 
-  const pack = spawnSync("npm", ["pack", "--json", "--pack-destination", packRoot], {
-    cwd: CLI_PACKAGE_ROOT,
-    encoding: "utf8",
-    env: { ...process.env, NPM_CONFIG_CACHE: packageCache },
-  });
-  if (pack.status !== 0) throw new Error(`npm pack failed: ${pack.stderr}`);
-  const packed = JSON.parse(pack.stdout) as Array<{ filename: string }>;
-  const filename = packed[0]?.filename;
-  if (filename === undefined) throw new Error("npm pack did not report a tarball filename");
+  const { tarballPath } = await packActual(CLI_PACKAGE_ROOT, join(root, "pack"));
   const extraction = spawnSync("tar", [
     "-xzf",
-    join(packRoot, filename),
+    tarballPath,
     "-C",
     packageRoot,
     "--strip-components=1",
@@ -399,7 +387,7 @@ describe("packed Darwin advisory-lease protocol under required Node runtimes", (
   beforeAll(async () => {
     fixtureRoot = await mkdtemp(join(tmpdir(), "explodex-packed-lock-"));
     await buildExternalFixture(fixtureRoot);
-  }, 30_000);
+  }, 120_000); // A cold prepack also compiles the native helper. Worker deadlines stay independent.
 
   afterAll(async () => {
     for (const pid of recordedPids) {
