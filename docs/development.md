@@ -37,6 +37,12 @@ uses staged generation and atomic replacement so a failed build preserves the
 prior committed output. `validate` rebuilds package output, checks scripts and
 manifests, and runs the repository test suite.
 
+`bun run checkTs` checks both the SDK and CLI in TypeScript build mode.
+It reuses each project's ignored `tsconfig.tsbuildinfo` on repeat runs.
+Use `bun run checkTs --force` to recheck both projects after a dependency
+or generated declaration change. The full validation script always forces
+both checks. Neither project emits JavaScript here.
+
 The plugin-builder skill carries generated SDK documentation and type snapshots.
 Refresh them with `bun scripts/sync-plugin-skill.ts`; validation rejects drift.
 

@@ -43,7 +43,7 @@
     "validate": "./scripts/validate.sh",
     "test": "bun test",
     "build:npm": "bash -c 'export PATH=\"${HOME}/.bun/bin:$PATH\"; exec bun ./scripts/build-npm.ts'",
-    "checkTs": "bash -c 'export PATH=\"${HOME}/.bun/bin:$PATH\"; exec bun ./node_modules/.bin/tsc -p packages/cli/tsconfig.json && bun ./node_modules/.bin/tsc -p packages/sdk/tsconfig.json'",
+    "checkTs": "bun ./node_modules/.bin/tsc -b --incremental packages/sdk packages/cli",
     "node:lts-smoke": "node ./scripts/node-lts-smoke.mjs",
     "registry:generate": "bun run --cwd packages/plugin-registry registry:generate",
     "registry:stage": "bun run --cwd packages/plugin-registry registry:stage",
